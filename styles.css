@@ -1,6 +1,6 @@
 /* ==========================================================================
    Blind Gomoku — The Devil's Plan Edition
-   Dark Obsidian + Burnished Gold + Crimson/Emerald Accents
+   Red (P1) vs Blue (P2) | Blind Stone = White | Puter.js Peer Online
    ========================================================================== */
 
 :root {
@@ -19,8 +19,13 @@
   --gold-bright: #f2d06b;
   --gold-dim: rgba(212, 175, 55, 0.14);
 
-  --crimson: #e0485a;
-  --crimson-dim: rgba(224, 72, 90, 0.16);
+  --p1-red: #ef4444;
+  --p1-red-soft: #ff7b89;
+  --p1-red-dim: rgba(239, 68, 68, 0.16);
+
+  --p2-blue: #3b82f6;
+  --p2-blue-soft: #60a5fa;
+  --p2-blue-dim: rgba(59, 130, 246, 0.16);
 
   --emerald: #2ec28b;
   --emerald-dim: rgba(46, 194, 139, 0.16);
@@ -47,8 +52,9 @@ html, body {
 
 body {
   background-image:
-    radial-gradient(ellipse 80% 45% at 50% -10%, rgba(212, 175, 55, 0.10), transparent 65%),
-    radial-gradient(ellipse 50% 40% at 92% 100%, rgba(224, 72, 90, 0.07), transparent 60%);
+    radial-gradient(ellipse 70% 45% at 20% -10%, rgba(239, 68, 68, 0.08), transparent 60%),
+    radial-gradient(ellipse 70% 45% at 85% -10%, rgba(59, 130, 246, 0.08), transparent 60%),
+    radial-gradient(ellipse 60% 40% at 50% 100%, rgba(212, 175, 55, 0.06), transparent 60%);
   display: flex;
   flex-direction: column;
 }
@@ -176,6 +182,10 @@ body {
   font-size: 12px;
 }
 
+.btn-full {
+  width: 100%;
+}
+
 .btn-primary {
   background: linear-gradient(135deg, var(--gold-bright), #b98f22);
   color: #0a0b0e;
@@ -188,15 +198,26 @@ body {
   border-color: transparent;
 }
 
+.btn-blue {
+  background: var(--p2-blue-dim);
+  border-color: rgba(59, 130, 246, 0.45);
+  color: #93c5fd;
+}
+
+.btn-blue:hover:not(:disabled) {
+  background: rgba(59, 130, 246, 0.28);
+  border-color: rgba(59, 130, 246, 0.65);
+}
+
 .btn-secondary {
-  background: var(--crimson-dim);
-  border-color: rgba(224, 72, 90, 0.35);
-  color: #ff8e9b;
+  background: var(--p1-red-dim);
+  border-color: rgba(239, 68, 68, 0.35);
+  color: #ff99a4;
 }
 
 .btn-secondary:hover:not(:disabled) {
-  background: rgba(224, 72, 90, 0.26);
-  border-color: rgba(224, 72, 90, 0.55);
+  background: rgba(239, 68, 68, 0.26);
+  border-color: rgba(239, 68, 68, 0.55);
 }
 
 .btn-ghost {
@@ -227,7 +248,7 @@ body {
 
 .game-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 340px;
+  grid-template-columns: minmax(0, 1fr) 355px;
   gap: 24px;
   align-items: start;
 }
@@ -262,19 +283,24 @@ body {
   width: 11px;
   height: 11px;
   border-radius: 50%;
-  background: var(--gold);
-  box-shadow: 0 0 10px rgba(212, 175, 55, 0.7);
+  background: var(--p1-red);
+  box-shadow: 0 0 10px rgba(239, 68, 68, 0.75);
   transition: background 0.2s ease, box-shadow 0.2s ease;
 }
 
+.turn-dot.p1 {
+  background: var(--p1-red);
+  box-shadow: 0 0 10px rgba(239, 68, 68, 0.75);
+}
+
 .turn-dot.p2 {
-  background: var(--crimson);
-  box-shadow: 0 0 10px rgba(224, 72, 90, 0.7);
+  background: var(--p2-blue);
+  box-shadow: 0 0 10px rgba(59, 130, 246, 0.8);
 }
 
 .turn-dot.won {
   background: var(--emerald);
-  box-shadow: 0 0 12px rgba(46, 194, 139, 0.8);
+  box-shadow: 0 0 12px rgba(46, 194, 139, 0.85);
 }
 
 .status-text {
@@ -300,9 +326,9 @@ body {
 }
 
 .blind-badge {
-  background: var(--gold-dim);
-  border-color: var(--border-gold);
-  color: var(--gold-bright);
+  background: rgba(255, 255, 255, 0.10);
+  border-color: rgba(255, 255, 255, 0.28);
+  color: #f8fafc;
 }
 
 .blind-badge.revealed {
@@ -311,15 +337,33 @@ body {
   color: #79ebc0;
 }
 
+.conn-badge.waiting {
+  background: var(--gold-dim);
+  border-color: var(--border-gold);
+  color: var(--gold-bright);
+}
+
+.conn-badge.connected {
+  background: var(--emerald-dim);
+  border-color: rgba(46, 194, 139, 0.45);
+  color: #79ebc0;
+}
+
+.conn-badge.error {
+  background: var(--p1-red-dim);
+  border-color: rgba(239, 68, 68, 0.45);
+  color: #ff99a4;
+}
+
 .timer-badge {
   font-variant-numeric: tabular-nums;
   color: var(--text-primary);
 }
 
 .timer-badge.urgent {
-  background: var(--crimson-dim);
-  border-color: rgba(224, 72, 90, 0.5);
-  color: #ff8e9b;
+  background: var(--p1-red-dim);
+  border-color: rgba(239, 68, 68, 0.5);
+  color: #ff99a4;
 }
 
 /* Board Frame */
@@ -353,7 +397,7 @@ body {
   padding: 26px 22px 22px 26px;
   background:
     radial-gradient(circle at 30% 25%, rgba(212, 175, 55, 0.08), transparent 60%),
-    linear-gradient(160deg, #211d18 0%, #161519 100%);
+    linear-gradient(160deg, #211d18 0%, #15161b 100%);
   border-radius: 12px;
   border: 1px solid rgba(212, 175, 55, 0.28);
   box-shadow: inset 0 2px 14px rgba(0, 0, 0, 0.65);
@@ -420,8 +464,8 @@ body {
   width: 74%;
   height: 74%;
   border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, rgba(242, 208, 107, 0.38), rgba(212, 175, 55, 0.14));
-  border: 1px dashed rgba(242, 208, 107, 0.65);
+  background: radial-gradient(circle at 35% 30%, rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0.12));
+  border: 1px dashed rgba(255, 255, 255, 0.65);
   pointer-events: none;
 }
 
@@ -429,13 +473,20 @@ body {
   box-shadow: 0 0 0 2px var(--gold-bright);
 }
 
-/* Stones */
+/* ==========================================================================
+   Stones: Blind = White | Player 1 = Red | Player 2 = Blue
+   Brief flash uses smooth transition into blind white
+   ========================================================================== */
 .stone {
   width: 82%;
   height: 82%;
   border-radius: 50%;
   position: relative;
-  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), background 0.35s ease, box-shadow 0.35s ease, border-color 0.35s ease;
+  transition:
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    background 0.5s ease,
+    box-shadow 0.5s ease,
+    border-color 0.5s ease;
   animation: stoneDrop 0.18s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -444,42 +495,61 @@ body {
   100% { transform: scale(1); opacity: 1; }
 }
 
-/* Identical Blind Stone: Matte Obsidian-Bronze Orb with subtle specular */
+/* Identical Blind Stone: Crisp Pearl White */
 .stone.blind {
-  background: radial-gradient(circle at 32% 28%, #5b564e 0%, #2a2826 48%, #121215 100%);
-  border: 1.5px solid rgba(212, 175, 55, 0.45);
+  background: radial-gradient(circle at 32% 28%, #ffffff 0%, #f1f3f7 56%, #c6cbd6 100%);
+  border: 1.5px solid rgba(255, 255, 255, 0.85);
   box-shadow:
-    0 4px 10px rgba(0, 0, 0, 0.72),
-    inset 0 2px 4px rgba(255, 240, 200, 0.2);
+    0 4px 11px rgba(0, 0, 0, 0.65),
+    inset 0 2px 5px rgba(255, 255, 255, 0.95);
 }
 
-/* Revealed Player 1 Stone: Pearl Ivory with Gold Rim */
+/* Player 1 Stone: Vibrant Crimson Red */
 .stone.revealed-p1 {
-  background: radial-gradient(circle at 32% 28%, #ffffff 0%, #ece7d8 52%, #b9ae95 100%);
-  border: 1.5px solid rgba(212, 175, 55, 0.85);
+  background: radial-gradient(circle at 32% 28%, #ff8590 0%, #ef4444 48%, #8f1422 100%);
+  border: 1.5px solid rgba(255, 138, 150, 0.9);
   box-shadow:
-    0 4px 12px rgba(0, 0, 0, 0.65),
-    0 0 10px rgba(242, 208, 107, 0.22),
-    inset 0 2px 5px rgba(255, 255, 255, 0.9);
+    0 4px 12px rgba(0, 0, 0, 0.7),
+    0 0 12px rgba(239, 68, 68, 0.42),
+    inset 0 2px 4px rgba(255, 210, 215, 0.5);
 }
 
-/* Revealed Player 2 / AI Stone: Crimson-Obsidian with Ruby Rim */
+/* Player 2 / AI Stone: Vibrant Cobalt Blue */
 .stone.revealed-p2 {
-  background: radial-gradient(circle at 32% 28%, #ff6b7c 0%, #9b1c2c 48%, #34080e 100%);
-  border: 1.5px solid rgba(255, 118, 134, 0.85);
+  background: radial-gradient(circle at 32% 28%, #93c5fd 0%, #3b82f6 48%, #163a8a 100%);
+  border: 1.5px solid rgba(147, 197, 253, 0.9);
   box-shadow:
-    0 4px 12px rgba(0, 0, 0, 0.75),
-    0 0 10px rgba(224, 72, 90, 0.32),
-    inset 0 2px 4px rgba(255, 180, 190, 0.35);
+    0 4px 12px rgba(0, 0, 0, 0.7),
+    0 0 12px rgba(59, 130, 246, 0.45),
+    inset 0 2px 4px rgba(219, 234, 254, 0.55);
 }
 
-/* Last Move Marker (neutral ring — does not reveal color) */
+/* Briefly flashing newly placed stone (Black / White distinction before fading to Blind White) */
+.stone.flash-p1 {
+  background: radial-gradient(circle at 32% 28%, #525763 0%, #1c1f26 52%, #07080a 100%);
+  border: 1.5px solid rgba(239, 68, 68, 0.85);
+  box-shadow:
+    0 4px 14px rgba(0, 0, 0, 0.85),
+    0 0 14px rgba(239, 68, 68, 0.55),
+    inset 0 2px 4px rgba(255, 255, 255, 0.25);
+}
+
+.stone.flash-p2 {
+  background: radial-gradient(circle at 32% 28%, #ffffff 0%, #e2e8f0 52%, #94a3b8 100%);
+  border: 1.5px solid rgba(59, 130, 246, 0.95);
+  box-shadow:
+    0 4px 14px rgba(0, 0, 0, 0.75),
+    0 0 14px rgba(59, 130, 246, 0.65),
+    inset 0 2px 5px rgba(255, 255, 255, 0.95);
+}
+
+/* Last Move Marker (neutral gold ring — does not reveal color) */
 .stone.last-move::after {
   content: "";
   position: absolute;
   inset: -4px;
   border-radius: 50%;
-  border: 2px solid rgba(242, 208, 107, 0.9);
+  border: 2px solid rgba(242, 208, 107, 0.92);
   box-shadow: 0 0 10px rgba(242, 208, 107, 0.55);
   animation: pulseRing 1.6s ease-in-out infinite;
   pointer-events: none;
@@ -494,8 +564,8 @@ body {
 .stone.winning {
   box-shadow:
     0 0 0 2.5px var(--gold-bright),
-    0 0 18px rgba(242, 208, 107, 0.85) !important;
-  transform: scale(1.06);
+    0 0 18px rgba(242, 208, 107, 0.9) !important;
+  transform: scale(1.07);
   z-index: 5;
 }
 
@@ -506,15 +576,9 @@ body {
   place-items: center;
   font-size: 10px;
   font-weight: 800;
+  color: #ffffff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
   pointer-events: none;
-}
-
-.stone.revealed-p1 .stone-order {
-  color: #201c15;
-}
-
-.stone.revealed-p2 .stone-order {
-  color: #fff3f5;
 }
 
 /* Winner Banner Overlay */
@@ -653,18 +717,18 @@ body {
 }
 
 .swatch-blind {
-  background: radial-gradient(circle at 32% 28%, #5b564e, #121215);
-  border: 1px solid rgba(212, 175, 55, 0.55);
+  background: radial-gradient(circle at 32% 28%, #ffffff, #c6cbd6);
+  border: 1px solid rgba(255, 255, 255, 0.85);
 }
 
 .swatch-p1 {
-  background: radial-gradient(circle at 32% 28%, #ffffff, #b9ae95);
-  border: 1px solid rgba(212, 175, 55, 0.85);
+  background: radial-gradient(circle at 32% 28%, #ff8590, #8f1422);
+  border: 1px solid rgba(255, 138, 150, 0.9);
 }
 
 .swatch-p2 {
-  background: radial-gradient(circle at 32% 28%, #ff6b7c, #590f18);
-  border: 1px solid rgba(255, 118, 134, 0.85);
+  background: radial-gradient(circle at 32% 28%, #93c5fd, #163a8a);
+  border: 1px solid rgba(147, 197, 253, 0.9);
 }
 
 .last-move-swatch {
@@ -714,6 +778,12 @@ body {
   border: 1px solid var(--border-gold);
 }
 
+.pill-p2p {
+  background: var(--p2-blue-dim);
+  color: #93c5fd;
+  border-color: rgba(59, 130, 246, 0.45);
+}
+
 .muted-note {
   font-size: 11px;
   color: var(--text-muted);
@@ -728,22 +798,35 @@ body {
 }
 
 .score-box {
+  position: relative;
+  overflow: hidden;
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
-  padding: 10px;
+  padding: 12px 10px 10px;
   text-align: center;
   transition: border-color 0.2s ease, background 0.2s ease;
 }
 
-.score-box.active {
-  border-color: var(--border-gold);
-  background: rgba(212, 175, 55, 0.07);
+.score-color-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+}
+
+.bar-p1 { background: var(--p1-red); }
+.bar-p2 { background: var(--p2-blue); }
+
+.score-box.active-p1 {
+  border-color: rgba(239, 68, 68, 0.55);
+  background: rgba(239, 68, 68, 0.08);
 }
 
 .score-box.active-p2 {
-  border-color: rgba(224, 72, 90, 0.45);
-  background: rgba(224, 72, 90, 0.07);
+  border-color: rgba(59, 130, 246, 0.55);
+  background: rgba(59, 130, 246, 0.08);
 }
 
 .score-name {
@@ -786,6 +869,164 @@ body {
   color: var(--gold-bright);
 }
 
+/* Online P2P Card */
+.p2p-card {
+  border-color: rgba(59, 130, 246, 0.35);
+}
+
+.p2p-hint {
+  margin: 0 0 12px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+.p2p-divider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+}
+
+.p2p-divider::before,
+.p2p-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border-subtle);
+}
+
+.p2p-join-row {
+  display: flex;
+  gap: 8px;
+}
+
+.text-input {
+  flex: 1;
+  min-width: 0;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  color: var(--text-primary);
+  font-size: 12.5px;
+  outline: none;
+}
+
+.text-input:focus {
+  border-color: rgba(59, 130, 246, 0.6);
+}
+
+.p2p-waiting-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--gold-bright);
+  margin-bottom: 10px;
+}
+
+.pulse-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--gold-bright);
+  box-shadow: 0 0 8px var(--gold-bright);
+  animation: pulseRing 1.3s infinite;
+}
+
+.invite-code-box {
+  background: var(--bg-surface);
+  border: 1px dashed var(--border-gold);
+  border-radius: var(--radius-sm);
+  padding: 10px;
+  margin-bottom: 10px;
+  text-align: center;
+  word-break: break-all;
+}
+
+.invite-code-box code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  color: var(--gold-bright);
+}
+
+.p2p-btn-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 6px;
+}
+
+.p2p-connected-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface);
+  border: 1px solid rgba(46, 194, 139, 0.3);
+  margin-bottom: 10px;
+}
+
+.p2p-peer-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: #79ebc0;
+}
+
+.p2p-seat-label {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.p2p-chat {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.chat-messages {
+  max-height: 120px;
+  overflow-y: auto;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12px;
+}
+
+.chat-empty {
+  color: var(--text-muted);
+  font-style: italic;
+  text-align: center;
+  padding: 6px 0;
+}
+
+.chat-msg {
+  line-height: 1.35;
+  word-break: break-word;
+}
+
+.chat-msg .chat-author {
+  font-weight: 700;
+  margin-right: 5px;
+}
+
+.chat-msg.me .chat-author { color: var(--p1-red-soft); }
+.chat-msg.them .chat-author { color: var(--p2-blue-soft); }
+
+.chat-form {
+  display: flex;
+  gap: 6px;
+}
+
 /* Controls */
 .control-group {
   margin-bottom: 12px;
@@ -816,7 +1057,7 @@ body {
   color: var(--text-secondary);
   font-size: 12px;
   font-weight: 600;
-  padding: 6px 6px;
+  padding: 6px 5px;
   border-radius: 6px;
   cursor: pointer;
   transition: background 0.15s ease, color 0.15s ease;
@@ -841,7 +1082,7 @@ body {
 
 /* Move Log */
 .move-log {
-  max-height: 210px;
+  max-height: 200px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -881,15 +1122,42 @@ body {
   font-weight: 600;
 }
 
-.log-who.p1 { color: #ece7d8; }
-.log-who.p2 { color: #ff8e9b; }
-.log-who.sealed { color: var(--text-secondary); }
+.log-who.p1 { color: var(--p1-red-soft); }
+.log-who.p2 { color: var(--p2-blue-soft); }
 
 .log-coord {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-weight: 700;
   color: var(--gold-bright);
 }
+
+/* Toast Stack */
+.toast-stack {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 340px;
+}
+
+.toast {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-left: 3px solid var(--gold);
+  color: var(--text-primary);
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  font-size: 12.5px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.6);
+  animation: fadeIn 0.2s ease;
+}
+
+.toast.success { border-left-color: var(--emerald); }
+.toast.error { border-left-color: var(--p1-red); }
+.toast.info { border-left-color: var(--p2-blue); }
 
 /* Modal */
 .modal-backdrop {

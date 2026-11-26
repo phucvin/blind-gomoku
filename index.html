@@ -4,7 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Blind Gomoku — The Devil's Plan</title>
-  <meta name="description" content="Five-in-a-row played blind — every stone looks identical once placed. Inspired by The Devil's Plan Season 1 Hidden Stage & Finale." />
+  <meta name="description" content="Five-in-a-row played blind — Red vs Blue stones turn White once placed. Play vs AI, 2P Local, or Online via Puter.js Peer." />
+  <script src="https://js.puter.com/v2/"></script>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -14,7 +15,7 @@
         <div class="brand-mark">DP</div>
         <div>
           <div class="brand-title">Blind Gomoku</div>
-          <div class="brand-sub">The Devil's Plan · Season 1 Hidden Stage &amp; Finale</div>
+          <div class="brand-sub">The Devil's Plan · Season 1 Hidden Stage &amp; Puter.js P2P</div>
         </div>
       </div>
       <div class="header-actions">
@@ -23,6 +24,9 @@
           <span id="pieces-count">10</span>
           <span class="piece-label">Pieces</span>
         </div>
+        <button class="btn btn-ghost btn-sm" id="btn-auth" title="Sign in with Puter for Online P2P">
+          Sign in with Puter
+        </button>
         <button class="btn btn-ghost btn-sm" id="btn-sound" title="Toggle Sound Effects" aria-label="Toggle Sound">
           🔊 Sound
         </button>
@@ -42,12 +46,13 @@
       <section class="board-stage">
         <div class="status-bar" id="status-bar">
           <div class="turn-indicator">
-            <span class="turn-dot" id="turn-dot"></span>
-            <span class="status-text" id="status-text">Your Turn — Place a stone</span>
+            <span class="turn-dot p1" id="turn-dot"></span>
+            <span class="status-text" id="status-text">Red's Turn — Place a stone</span>
           </div>
           <div class="status-meta">
             <span class="meta-badge" id="move-counter">Move 0</span>
             <span class="meta-badge timer-badge hidden" id="timer-badge">00:30</span>
+            <span class="meta-badge conn-badge hidden" id="conn-badge">P2P Offline</span>
             <span class="meta-badge blind-badge" id="blind-badge">👁 Blind Active</span>
           </div>
         </div>
@@ -59,7 +64,7 @@
           <div class="board-overlay hidden" id="winner-banner">
             <div class="winner-card">
               <div class="winner-eyebrow" id="winner-eyebrow">HIDDEN STAGE CLEARED</div>
-              <h2 class="winner-title" id="winner-title">Player 1 Wins!</h2>
+              <h2 class="winner-title" id="winner-title">Red Wins!</h2>
               <p class="winner-sub" id="winner-sub">Connected 5 in a row. All stone identities have been revealed.</p>
               <div class="winner-actions">
                 <button class="btn btn-primary" id="btn-play-again">Play Again</button>
@@ -75,7 +80,7 @@
             <span class="replay-title">Post-Game Reality Replay</span>
             <label class="toggle-inline">
               <input type="checkbox" id="replay-reveal-toggle" checked />
-              <span>Show True Colors</span>
+              <span>Show True Colors (Red / Blue)</span>
             </label>
           </div>
           <div class="replay-controls">
@@ -91,15 +96,15 @@
         <div class="legend-strip">
           <div class="legend-item">
             <span class="stone-swatch swatch-blind"></span>
-            <span>Blind Stone (All Identical)</span>
+            <span>Blind Stone (White)</span>
           </div>
           <div class="legend-item">
             <span class="stone-swatch swatch-p1"></span>
-            <span id="legend-p1">Player 1 (Revealed)</span>
+            <span id="legend-p1">Player 1 (Red)</span>
           </div>
           <div class="legend-item">
             <span class="stone-swatch swatch-p2"></span>
-            <span id="legend-p2">AI / Player 2 (Revealed)</span>
+            <span id="legend-p2">AI / Player 2 (Blue)</span>
           </div>
           <div class="legend-item">
             <span class="last-move-swatch"></span>
@@ -117,14 +122,16 @@
             <span class="pill-tag" id="mode-pill">1P vs AI</span>
           </div>
           <div class="score-grid">
-            <div class="score-box active" id="score-box-1">
-              <div class="score-name" id="p1-label">You (P1)</div>
+            <div class="score-box active-p1" id="score-box-1">
+              <div class="score-color-bar bar-p1"></div>
+              <div class="score-name" id="p1-label">You (Red)</div>
               <div class="score-val" id="p1-wins">0</div>
               <div class="score-stones" id="p1-stones">0 stones</div>
             </div>
             <div class="score-vs">VS</div>
             <div class="score-box" id="score-box-2">
-              <div class="score-name" id="p2-label">The Devil (AI)</div>
+              <div class="score-color-bar bar-p2"></div>
+              <div class="score-name" id="p2-label">Strategist AI (Blue)</div>
               <div class="score-val" id="p2-wins">0</div>
               <div class="score-stones" id="p2-stones">0 stones</div>
             </div>
@@ -132,6 +139,68 @@
           <div class="streak-row">
             <span>Win Streak: <strong id="win-streak">0</strong></span>
             <span>Peeks Used: <strong id="peeks-used">0</strong></span>
+          </div>
+        </div>
+
+        <!-- Online P2P Room Card (Visible in Online mode) -->
+        <div class="card p2p-card hidden" id="p2p-card">
+          <div class="card-header">
+            <h3>Online P2P Room</h3>
+            <span class="pill-tag pill-p2p" id="p2p-role-pill">Puter.js Peer</span>
+          </div>
+
+          <!-- Lobby (Disconnected) -->
+          <div id="p2p-lobby">
+            <p class="p2p-hint">Create a private WebRTC room via Puter.js Peer and share your invite code, or join a friend's room.</p>
+
+            <div class="p2p-section">
+              <button class="btn btn-primary btn-full" id="btn-p2p-host">Create P2P Room (Host as Red)</button>
+            </div>
+
+            <div class="p2p-divider"><span>OR JOIN A ROOM</span></div>
+
+            <div class="p2p-join-row">
+              <input type="text" id="input-invite-code" class="text-input" placeholder="Paste invite code…" autocomplete="off" />
+              <button class="btn btn-blue" id="btn-p2p-join">Join</button>
+            </div>
+          </div>
+
+          <!-- Waiting for Guest -->
+          <div id="p2p-waiting" class="hidden">
+            <div class="p2p-waiting-status">
+              <span class="pulse-dot"></span>
+              <span>Waiting for opponent to join…</span>
+            </div>
+            <div class="invite-code-box">
+              <code id="invite-code-display">—</code>
+            </div>
+            <div class="p2p-btn-row">
+              <button class="btn btn-primary btn-sm" id="btn-copy-code">Copy Code</button>
+              <button class="btn btn-ghost btn-sm" id="btn-copy-link">Copy Link</button>
+              <button class="btn btn-secondary btn-sm" id="btn-cancel-host">Cancel</button>
+            </div>
+          </div>
+
+          <!-- Connected -->
+          <div id="p2p-connected" class="hidden">
+            <div class="p2p-connected-bar">
+              <div>
+                <div class="p2p-peer-name" id="p2p-peer-name">Connected</div>
+                <div class="p2p-seat-label" id="p2p-seat-label">You play Red (First)</div>
+              </div>
+              <button class="btn btn-secondary btn-sm" id="btn-p2p-disconnect">Leave</button>
+            </div>
+
+            <!-- Peer Chat -->
+            <div class="p2p-chat">
+              <div class="chat-messages" id="chat-messages">
+                <div class="chat-empty">Live P2P chat ready.</div>
+              </div>
+              <form class="chat-form" id="chat-form">
+                <input type="text" id="chat-input" class="text-input" placeholder="Message opponent…" maxlength="160" autocomplete="off" />
+                <button type="submit" class="btn btn-ghost btn-sm">Send</button>
+              </form>
+            </div>
           </div>
         </div>
 
@@ -146,6 +215,7 @@
             <div class="segmented" id="seg-mode">
               <button class="seg-btn active" data-value="ai">1P vs AI</button>
               <button class="seg-btn" data-value="local">2P Local</button>
+              <button class="seg-btn" data-value="online">Online P2P</button>
             </div>
           </div>
 
@@ -167,7 +237,7 @@
             </div>
           </div>
 
-          <div class="control-group">
+          <div class="control-group" id="protocol-group">
             <label class="control-label">Blind Protocol</label>
             <div class="segmented" id="seg-protocol">
               <button class="seg-btn active" data-value="strict" title="No peeks, move log hidden until game ends">Strict Blind</button>
@@ -207,8 +277,11 @@
   </main>
 
   <footer class="site-footer">
-    Blind Gomoku · Inspired by <strong>The Devil's Plan</strong> (Season 1 Hidden Stage &amp; Finale) · Zero-dependency static web app hosted on Puter.
+    Blind Gomoku · Inspired by <strong>The Devil's Plan</strong> (Season 1 Hidden Stage &amp; Finale) · Powered by Puter.js Peer.
   </footer>
+
+  <!-- Toast Stack -->
+  <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
 
   <!-- Rules Modal -->
   <div class="modal-backdrop hidden" id="rules-modal" role="dialog" aria-modal="true" aria-labelledby="rules-modal-title">
@@ -219,27 +292,26 @@
       </div>
       <div class="modal-body">
         <p class="modal-lead">
-          The iconic Season 1 Prison Hidden Stage (unlocked by solving the <em>"NEXT YEAR / 2024"</em> cube clue) and Grand Finale tiebreaker. Every stone looks identical once placed, demanding total spatial memory.
+          The iconic Season 1 Prison Hidden Stage (unlocked by solving the <em>"NEXT YEAR / 2024"</em> cube clue) and Grand Finale tiebreaker. Every stone turns identical <strong>White</strong> shortly after placement, demanding total spatial memory.
         </p>
 
-        <h4>Setup</h4>
+        <h4>Colors &amp; Blind Reveal</h4>
         <ul>
-          <li>A standard Gomoku grid: <strong>9×9</strong> (Hidden Stage), <strong>11×11</strong>, or <strong>15×15</strong> (Finale).</li>
-          <li>All placed stones appear identical from above; true ownership is tracked secretly.</li>
+          <li><strong>Player 1</strong> plays <strong style="color:#ff6b7c">Red</strong>; <strong>Player 2 / AI</strong> plays <strong style="color:#60a5fa">Blue</strong>.</li>
+          <li>When a stone is placed, it briefly flashes its true color (~1 second) so you see who moved, then fades to identical <strong>White</strong>.</li>
+          <li>When someone connects 5 in a row, all stones flip back to <strong>Red</strong> and <strong>Blue</strong> for the full reality reveal and replay!</li>
         </ul>
 
-        <h4>Rules</h4>
+        <h4>Rules &amp; Online P2P</h4>
         <ul>
-          <li>Players alternate placing one stone on any empty intersection.</li>
-          <li>Immediately upon placement, the stone blends in identically with all other stones on the board. A neutral ring marks only the most recent placement.</li>
-          <li>The first player to connect an unbroken line of <strong>5 of their own stones</strong> (horizontal, vertical, or diagonal) wins immediately.</li>
-          <li><strong>Beware:</strong> Misremembering whose stones are whose can accidentally let your opponent complete a 5-in-a-row — or waste your turn extending their line!</li>
+          <li>Players alternate placing one stone on any empty intersection on a <strong>9×9</strong>, <strong>11×11</strong>, or <strong>15×15</strong> board.</li>
+          <li>The first player to form an unbroken line of <strong>5 of their own stones</strong> (horizontal, vertical, or diagonal) wins immediately.</li>
+          <li><strong>Online P2P (Puter.js Peer):</strong> Sign in with Puter, create a room, and share the invite code or link to play directly peer-to-peer with zero backend server.</li>
         </ul>
 
-        <h4>Stakes &amp; Strategy</h4>
+        <h4>Strategy Tip</h4>
         <ul>
-          <li><strong>Hidden Stage Stakes:</strong> Win in 1P mode to earn <strong>+10 Pieces</strong>. Losing costs 1 Piece (or resets your streak).</li>
-          <li><strong>Strategy Tip:</strong> Cluster your stones in distinct geometric shapes or mental quadrants so you can track ownership without losing count.</li>
+          <li>Cluster your stones in distinct geometric shapes or mental quadrants so you can track Red vs Blue ownership after they turn White.</li>
         </ul>
       </div>
     </div>

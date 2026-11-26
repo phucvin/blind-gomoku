@@ -1,11 +1,14 @@
 /* ==========================================================================
-   Blind Gomoku — Game Engine, Smart AI, Sound & Replay Controller
+   Blind Gomoku — Game Engine, Smart AI, Sound, Replay & Puter.js Peer Online
+   Players: Red (P1) vs Blue (P2) | Blind Color: White
+   Recent Stone: Briefly flashes Black/White before transitioning to Blind White
    ========================================================================== */
 
 (() => {
   "use strict";
 
   const STORAGE_KEY = "dp_blind_gomoku_stats_v1";
+  const FLASH_DURATION_MS = 950;
   const DIRS = [
     [0, 1],
     [1, 0],
@@ -43,9 +46,9 @@
 
   const stats = loadStats();
 
-  // Game state
+  // Game & Online P2P state
   const state = {
-    mode: "ai",          // "ai" | "local"
+    mode: "ai",          // "ai" | "local" | "online"
     difficulty: "medium",// "easy" | "medium" | "hard"
     size: 9,             // 9 | 11 | 15
     protocol: "strict",  // "strict" | "practice"
@@ -53,26 +56,40 @@
 
     board: [],
     moves: [],           // { r, c, player, moveNum }
-    turn: 1,             // 1 or 2
+    turn: 1,             // 1 (Red) or 2 (Blue)
     winner: 0,           // 0 = playing, 1, 2, -1 = draw
     winLine: [],         // [[r, c], ...]
-    resignedBy: 0,
 
     peekActive: false,
     peeksUsed: 0,
     aiThinking: false,
     aiTimeoutId: null,
 
-    replayIndex: null,   // null when live; number 0..moves.length when scrubbing
+    // Brief recent-stone flash before changing to blind white
+    flashMoveNum: null,
+    flashTimeoutId: null,
+
+    replayIndex: null,
     replayReveal: true,
 
     timeLeft: 0,
     timerIntervalId: null,
+
+    // Puter.js Peer Online state
+    puterUser: null,
+    peerServer: null,
+    peerConn: null,
+    onlineRole: null,      // "host" | "guest" | null
+    myOnlinePlayer: null,  // 1 (Red) | 2 (Blue) | null
+    onlineConnected: false,
+    onlineNames: { 1: "Red (Host)", 2: "Blue (Guest)" },
+    inviteCode: "",
   };
 
   // DOM References
   const dom = {
     piecesCount: document.getElementById("pieces-count"),
+    btnAuth: document.getElementById("btn-auth"),
     btnSound: document.getElementById("btn-sound"),
     btnRules: document.getElementById("btn-rules"),
     btnCloseRules: document.getElementById("btn-close-rules"),
@@ -82,6 +99,7 @@
     statusText: document.getElementById("status-text"),
     moveCounter: document.getElementById("move-counter"),
     timerBadge: document.getElementById("timer-badge"),
+    connBadge: document.getElementById("conn-badge"),
     blindBadge: document.getElementById("blind-badge"),
 
     boardWrapper: document.getElementById("board-wrapper"),
@@ -116,7 +134,28 @@
     winStreak: document.getElementById("win-streak"),
     peeksUsed: document.getElementById("peeks-used"),
 
+    // P2P UI
+    p2pCard: document.getElementById("p2p-card"),
+    p2pRolePill: document.getElementById("p2p-role-pill"),
+    p2pLobby: document.getElementById("p2p-lobby"),
+    p2pWaiting: document.getElementById("p2p-waiting"),
+    p2pConnected: document.getElementById("p2p-connected"),
+    btnP2pHost: document.getElementById("btn-p2p-host"),
+    inputInviteCode: document.getElementById("input-invite-code"),
+    btnP2pJoin: document.getElementById("btn-p2p-join"),
+    inviteCodeDisplay: document.getElementById("invite-code-display"),
+    btnCopyCode: document.getElementById("btn-copy-code"),
+    btnCopyLink: document.getElementById("btn-copy-link"),
+    btnCancelHost: document.getElementById("btn-cancel-host"),
+    p2pPeerName: document.getElementById("p2p-peer-name"),
+    p2pSeatLabel: document.getElementById("p2p-seat-label"),
+    btnP2pDisconnect: document.getElementById("btn-p2p-disconnect"),
+    chatMessages: document.getElementById("chat-messages"),
+    chatForm: document.getElementById("chat-form"),
+    chatInput: document.getElementById("chat-input"),
+
     aiDiffGroup: document.getElementById("ai-diff-group"),
+    protocolGroup: document.getElementById("protocol-group"),
     segMode: document.getElementById("seg-mode"),
     segDiff: document.getElementById("seg-diff"),
     segSize: document.getElementById("seg-size"),
@@ -130,10 +169,24 @@
 
     logNote: document.getElementById("log-note"),
     moveLog: document.getElementById("move-log"),
+    toastStack: document.getElementById("toast-stack"),
   };
 
   // =========================================================================
-  // Web Audio Sound Synthesizer (Zero External Assets)
+  // Toasts
+  // =========================================================================
+  function toast(message, kind = "info") {
+    const el = document.createElement("div");
+    el.className = `toast ${kind}`;
+    el.textContent = message;
+    dom.toastStack.appendChild(el);
+    setTimeout(() => {
+      el.remove();
+    }, 3600);
+  }
+
+  // =========================================================================
+  // Web Audio Sound Synthesizer
   // =========================================================================
   let audioCtx = null;
 
@@ -148,7 +201,7 @@
     return audioCtx;
   }
 
-  function playStoneSound(isAI = false) {
+  function playStoneSound(isSecondPlayer = false) {
     if (!stats.soundOn) return;
     const ctx = getAudioCtx();
     if (!ctx) return;
@@ -157,7 +210,7 @@
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = "triangle";
-    osc.frequency.setValueAtTime(isAI ? 290 : 340, now);
+    osc.frequency.setValueAtTime(isSecondPlayer ? 290 : 340, now);
     osc.frequency.exponentialRampToValueAtTime(110, now + 0.065);
 
     gain.gain.setValueAtTime(0.18, now);
@@ -188,6 +241,347 @@
       osc.start(now);
       osc.stop(now + 0.38);
     });
+  }
+
+  // =========================================================================
+  // Puter Auth & Puter.js Peer Online Multiplayer
+  // =========================================================================
+  function hasPuterPeer() {
+    return typeof window.puter !== "undefined" && window.puter && window.puter.peer;
+  }
+
+  async function refreshPuterAuth() {
+    if (typeof window.puter === "undefined" || !window.puter.auth) {
+      dom.btnAuth.textContent = "Puter Offline";
+      dom.btnAuth.disabled = true;
+      return;
+    }
+    try {
+      if (window.puter.auth.isSignedIn()) {
+        const user = await window.puter.auth.getUser();
+        state.puterUser = user;
+        dom.btnAuth.textContent = `@${user.username}`;
+      } else {
+        state.puterUser = null;
+        dom.btnAuth.textContent = "Sign in with Puter";
+      }
+    } catch {
+      dom.btnAuth.textContent = "Sign in with Puter";
+    }
+  }
+
+  async function ensurePuterSignedIn() {
+    if (!hasPuterPeer()) {
+      toast("Puter.js Peer SDK is not loaded. Check your connection.", "error");
+      return false;
+    }
+    try {
+      if (!window.puter.auth.isSignedIn()) {
+        await window.puter.auth.signIn();
+      }
+      const user = await window.puter.auth.getUser();
+      state.puterUser = user;
+      dom.btnAuth.textContent = `@${user.username}`;
+      return true;
+    } catch (err) {
+      toast(`Puter sign-in cancelled or failed: ${err?.message || err}`, "error");
+      return false;
+    }
+  }
+
+  function setConnBadge(kind, text) {
+    if (state.mode !== "online") {
+      dom.connBadge.classList.add("hidden");
+      return;
+    }
+    dom.connBadge.classList.remove("hidden", "waiting", "connected", "error");
+    if (kind) dom.connBadge.classList.add(kind);
+    dom.connBadge.textContent = text;
+  }
+
+  function sendPeer(payload) {
+    if (!state.peerConn || !state.onlineConnected) return;
+    try {
+      state.peerConn.send(JSON.stringify(payload));
+    } catch (err) {
+      toast(`Failed to send to peer: ${err?.message || err}`, "error");
+    }
+  }
+
+  function cleanupOnlineSession(silent = false) {
+    if (state.peerConn) {
+      try {
+        state.peerConn.close();
+      } catch {
+        // ignore
+      }
+      state.peerConn = null;
+    }
+    if (state.peerServer) {
+      try {
+        state.peerServer.close();
+      } catch {
+        // ignore
+      }
+      state.peerServer = null;
+    }
+    state.onlineRole = null;
+    state.myOnlinePlayer = null;
+    state.onlineConnected = false;
+    state.inviteCode = "";
+    state.onlineNames = { 1: "Red (Host)", 2: "Blue (Guest)" };
+
+    dom.chatMessages.innerHTML = `<div class="chat-empty">Live P2P chat ready.</div>`;
+    renderP2PPanel();
+    setConnBadge("error", "P2P Idle");
+    if (!silent) toast("Disconnected from P2P room.", "info");
+  }
+
+  async function startHostingRoom() {
+    if (!(await ensurePuterSignedIn())) return;
+    cleanupOnlineSession(true);
+
+    dom.btnP2pHost.disabled = true;
+    dom.btnP2pHost.textContent = "Creating Room…";
+
+    try {
+      const server = await window.puter.peer.serve();
+      state.peerServer = server;
+      state.onlineRole = "host";
+      state.myOnlinePlayer = 1;
+      state.inviteCode = server.inviteCode;
+
+      dom.inviteCodeDisplay.textContent = server.inviteCode;
+      renderP2PPanel();
+      setConnBadge("waiting", "Waiting for peer…");
+      toast("P2P Room created! Share your invite code or link.", "success");
+
+      server.addEventListener("connection", (event) => {
+        const conn = event.conn;
+        const remoteUser = event.user;
+
+        if (state.peerConn) {
+          try {
+            conn.close("Room is already full.");
+          } catch {
+            // ignore
+          }
+          return;
+        }
+
+        state.peerConn = conn;
+        const hostName = state.puterUser?.username ? `@${state.puterUser.username}` : "Host";
+        const guestName = remoteUser?.username ? `@${remoteUser.username}` : "Guest";
+        state.onlineNames = { 1: `${hostName} (Red)`, 2: `${guestName} (Blue)` };
+
+        attachPeerHandlers(conn, () => {
+          state.onlineConnected = true;
+          renderP2PPanel();
+          setConnBadge("connected", `P2P · ${guestName}`);
+          sendPeer({
+            type: "START",
+            size: state.size,
+            timerSeconds: state.timerSeconds,
+            hostName: state.onlineNames[1],
+            guestName: state.onlineNames[2],
+            firstTurn: 1,
+          });
+          resetGame({ skipRemoteSync: true });
+          toast(`${guestName} connected! You play Red (first).`, "success");
+        });
+      });
+    } catch (err) {
+      toast(`Could not create Puter Peer room: ${err?.message || err}`, "error");
+      cleanupOnlineSession(true);
+    } finally {
+      dom.btnP2pHost.disabled = false;
+      dom.btnP2pHost.textContent = "Create P2P Room (Host as Red)";
+    }
+  }
+
+  async function joinRoomByCode(rawCode) {
+    const code = rawCode.trim();
+    if (!code) {
+      toast("Enter an invite code first.", "error");
+      return;
+    }
+    if (!(await ensurePuterSignedIn())) return;
+    cleanupOnlineSession(true);
+
+    dom.btnP2pJoin.disabled = true;
+    dom.btnP2pJoin.textContent = "Joining…";
+    setConnBadge("waiting", "Connecting…");
+
+    try {
+      const conn = await window.puter.peer.connect(code);
+      state.peerConn = conn;
+      state.onlineRole = "guest";
+      state.myOnlinePlayer = 2;
+
+      attachPeerHandlers(conn, () => {
+        state.onlineConnected = true;
+        renderP2PPanel();
+        setConnBadge("connected", "P2P · Connected");
+        const myName = state.puterUser?.username ? `@${state.puterUser.username}` : "Guest";
+        sendPeer({ type: "HELLO", username: myName });
+        toast("Connected to host! Starting match…", "success");
+      });
+    } catch (err) {
+      toast(`Failed to join room: ${err?.message || err}`, "error");
+      cleanupOnlineSession(true);
+    } finally {
+      dom.btnP2pJoin.disabled = false;
+      dom.btnP2pJoin.textContent = "Join";
+    }
+  }
+
+  function attachPeerHandlers(conn, onOpen) {
+    conn.addEventListener("open", () => {
+      onOpen();
+    });
+
+    conn.addEventListener("message", (event) => {
+      let msg;
+      try {
+        msg = typeof event.data === "string" ? JSON.parse(event.data) : event.data;
+      } catch {
+        return;
+      }
+      handlePeerMessage(msg);
+    });
+
+    conn.addEventListener("error", (err) => {
+      toast(`Peer error: ${err?.code || err?.message || "Connection issue"}`, "error");
+      setConnBadge("error", "Peer Error");
+    });
+
+    conn.addEventListener("close", (event) => {
+      const reason = event?.reason ? ` (${event.reason})` : "";
+      toast(`Opponent disconnected${reason}.`, "error");
+      state.onlineConnected = false;
+      state.peerConn = null;
+      setConnBadge("error", "Disconnected");
+      renderP2PPanel();
+      renderAll();
+    });
+  }
+
+  function handlePeerMessage(msg) {
+    if (!msg || !msg.type) return;
+
+    switch (msg.type) {
+      case "HELLO": {
+        if (state.onlineRole === "host" && msg.username) {
+          state.onlineNames[2] = `${msg.username} (Blue)`;
+          renderAll();
+        }
+        break;
+      }
+
+      case "START": {
+        state.size = Number(msg.size) || 9;
+        state.timerSeconds = Number(msg.timerSeconds) || 0;
+        syncSegmentedUI(dom.segSize, String(state.size));
+        syncSegmentedUI(dom.segTimer, String(state.timerSeconds));
+        if (msg.hostName) state.onlineNames[1] = msg.hostName;
+        if (msg.guestName) state.onlineNames[2] = msg.guestName;
+        setConnBadge("connected", `P2P · ${state.onlineNames[1].replace(" (Red)", "")}`);
+        renderP2PPanel();
+        resetGame({ skipRemoteSync: true, firstTurn: msg.firstTurn || 1 });
+        toast("New online match started!", "info");
+        break;
+      }
+
+      case "MOVE": {
+        const { r, c, player } = msg;
+        if (
+          typeof r !== "number" ||
+          typeof c !== "number" ||
+          player !== state.turn ||
+          state.winner !== 0
+        ) {
+          return;
+        }
+        applyMove(r, c, { fromRemote: true });
+        break;
+      }
+
+      case "RESIGN": {
+        if (state.winner !== 0) return;
+        const loser = msg.player === 1 ? 1 : 2;
+        const victor = loser === 1 ? 2 : 1;
+        finishGame(victor, [], `${getPlayerName(loser)} forfeited & revealed the board.`);
+        break;
+      }
+
+      case "REMATCH": {
+        if (state.onlineRole === "host") {
+          sendPeer({
+            type: "START",
+            size: state.size,
+            timerSeconds: state.timerSeconds,
+            hostName: state.onlineNames[1],
+            guestName: state.onlineNames[2],
+            firstTurn: 1,
+          });
+          resetGame({ skipRemoteSync: true, firstTurn: 1 });
+          toast("Opponent requested a rematch — board reset!", "info");
+        }
+        break;
+      }
+
+      case "CHAT": {
+        if (msg.text) {
+          appendChatMessage(msg.sender || "Opponent", msg.text, false);
+        }
+        break;
+      }
+    }
+  }
+
+  function appendChatMessage(author, text, isMe) {
+    const empty = dom.chatMessages.querySelector(".chat-empty");
+    if (empty) empty.remove();
+    const row = document.createElement("div");
+    row.className = `chat-msg ${isMe ? "me" : "them"}`;
+    const authorSpan = document.createElement("span");
+    authorSpan.className = "chat-author";
+    authorSpan.textContent = `${author}:`;
+    const textNode = document.createTextNode(` ${text}`);
+    row.appendChild(authorSpan);
+    row.appendChild(textNode);
+    dom.chatMessages.appendChild(row);
+    dom.chatMessages.scrollTop = dom.chatMessages.scrollHeight;
+  }
+
+  function renderP2PPanel() {
+    const isOnline = state.mode === "online";
+    dom.p2pCard.classList.toggle("hidden", !isOnline);
+    if (!isOnline) {
+      dom.connBadge.classList.add("hidden");
+      return;
+    }
+
+    const isWaiting = Boolean(state.peerServer && !state.onlineConnected);
+    const isConnected = Boolean(state.onlineConnected);
+
+    dom.p2pLobby.classList.toggle("hidden", isWaiting || isConnected);
+    dom.p2pWaiting.classList.toggle("hidden", !isWaiting);
+    dom.p2pConnected.classList.toggle("hidden", !isConnected);
+
+    if (isConnected) {
+      const oppIdx = state.myOnlinePlayer === 1 ? 2 : 1;
+      dom.p2pPeerName.textContent = `Connected to ${state.onlineNames[oppIdx]}`;
+      dom.p2pSeatLabel.textContent =
+        state.myOnlinePlayer === 1
+          ? "You play Red (P1 · First)"
+          : "You play Blue (P2 · Second)";
+      dom.p2pRolePill.textContent = state.onlineRole === "host" ? "Host · Red" : "Guest · Blue";
+    } else if (isWaiting) {
+      dom.p2pRolePill.textContent = "Hosting…";
+    } else {
+      dom.p2pRolePill.textContent = "Puter.js Peer";
+    }
   }
 
   // =========================================================================
@@ -224,13 +618,8 @@
   }
 
   function getStarPoints(n) {
-    if (n === 9) {
-      return [[2, 2], [2, 6], [4, 4], [6, 2], [6, 6]];
-    }
-    if (n === 11) {
-      return [[2, 2], [2, 8], [5, 5], [8, 2], [8, 8]];
-    }
-    // 15x15
+    if (n === 9) return [[2, 2], [2, 6], [4, 4], [6, 2], [6, 6]];
+    if (n === 11) return [[2, 2], [2, 8], [5, 5], [8, 2], [8, 8]];
     return [[3, 3], [3, 11], [7, 7], [11, 3], [11, 11]];
   }
 
@@ -278,7 +667,6 @@
       let count = 1;
       let openEnds = 0;
 
-      // Forward
       let s = 1;
       while (true) {
         const nr = r + dr * s;
@@ -293,7 +681,6 @@
         }
       }
 
-      // Backward
       s = 1;
       while (true) {
         const nr = r - dr * s;
@@ -333,7 +720,6 @@
       }
     }
 
-    // Fork bonuses
     if (fours >= 2) total += 80000;
     else if (fours >= 1 && openThrees >= 1) total += 65000;
     else if (openThrees >= 2) total += 45000;
@@ -356,7 +742,6 @@
     const candidates = getCandidateMoves(board, n);
     if (candidates.length === 0) return null;
 
-    // 1. Immediate AI win
     for (const [r, c] of candidates) {
       board[r][c] = ai;
       const win = findWinningLine(board, n, r, c, ai);
@@ -364,20 +749,17 @@
       if (win) return [r, c];
     }
 
-    // 2. Immediate block opponent win
     for (const [r, c] of candidates) {
       board[r][c] = opp;
       const win = findWinningLine(board, n, r, c, opp);
       board[r][c] = 0;
       if (win) {
-        // Easy AI occasionally misses a block on a crowded board
         if (difficulty !== "easy" || Math.random() > 0.12) {
           return [r, c];
         }
       }
     }
 
-    // Score all candidates
     const scored = candidates.map(([r, c]) => ({
       r,
       c,
@@ -398,7 +780,6 @@
       return [pick.r, pick.c];
     }
 
-    // Hard ("The Devil"): 2-ply lookahead over top candidates
     const topK = scored.slice(0, Math.min(10, scored.length));
     let bestMove = topK[0];
     let bestVal = -Infinity;
@@ -407,7 +788,6 @@
       board[cand.r][cand.c] = ai;
       const aiOwn = scorePointForPlayer(board, n, cand.r, cand.c, ai);
 
-      // Find opponent's strongest reply
       const replies = getCandidateMoves(board, n);
       let worstReply = 0;
       for (const [rr, rc] of replies) {
@@ -429,8 +809,26 @@
   }
 
   // =========================================================================
-  // Turn Timer
+  // Turn Timer & Flash Timer
   // =========================================================================
+  function clearFlashTimer() {
+    if (state.flashTimeoutId) {
+      clearTimeout(state.flashTimeoutId);
+      state.flashTimeoutId = null;
+    }
+    state.flashMoveNum = null;
+  }
+
+  function triggerStoneFlash(moveNum) {
+    clearFlashTimer();
+    state.flashMoveNum = moveNum;
+    state.flashTimeoutId = setTimeout(() => {
+      state.flashTimeoutId = null;
+      state.flashMoveNum = null;
+      renderBoardStones();
+    }, FLASH_DURATION_MS);
+  }
+
   function clearTurnTimer() {
     if (state.timerIntervalId) {
       clearInterval(state.timerIntervalId);
@@ -441,6 +839,10 @@
   function startTurnTimer() {
     clearTurnTimer();
     if (!state.timerSeconds || state.winner !== 0) {
+      dom.timerBadge.classList.add("hidden");
+      return;
+    }
+    if (state.mode === "online" && !state.onlineConnected) {
       dom.timerBadge.classList.add("hidden");
       return;
     }
@@ -477,28 +879,57 @@
   // Game Flow
   // =========================================================================
   function getPlayerName(p) {
-    if (state.mode === "ai") {
-      if (p === 1) return "You";
-      if (state.difficulty === "easy") return "Challenger AI";
-      if (state.difficulty === "medium") return "Strategist AI";
-      return "The Devil AI";
+    if (state.mode === "online") {
+      return state.onlineNames[p] || (p === 1 ? "Red (Host)" : "Blue (Guest)");
     }
-    return p === 1 ? "Player 1" : "Player 2";
+    if (state.mode === "ai") {
+      if (p === 1) return "You (Red)";
+      if (state.difficulty === "easy") return "Challenger AI (Blue)";
+      if (state.difficulty === "medium") return "Strategist AI (Blue)";
+      return "The Devil AI (Blue)";
+    }
+    return p === 1 ? "Player 1 (Red)" : "Player 2 (Blue)";
   }
 
-  function resetGame() {
+  function canLocalUserClickBoard() {
+    if (state.winner !== 0 || state.aiThinking) return false;
+    if (state.mode === "online") {
+      return state.onlineConnected && state.turn === state.myOnlinePlayer;
+    }
+    return true;
+  }
+
+  function resetGame(opts = {}) {
     if (state.aiTimeoutId) {
       clearTimeout(state.aiTimeoutId);
       state.aiTimeoutId = null;
     }
     clearTurnTimer();
+    clearFlashTimer();
+
+    // If online and host initiated a new match, sync to guest
+    if (state.mode === "online" && state.onlineConnected && !opts.skipRemoteSync) {
+      if (state.onlineRole === "host") {
+        sendPeer({
+          type: "START",
+          size: state.size,
+          timerSeconds: state.timerSeconds,
+          hostName: state.onlineNames[1],
+          guestName: state.onlineNames[2],
+          firstTurn: 1,
+        });
+      } else {
+        sendPeer({ type: "REMATCH" });
+        toast("Rematch requested from host…", "info");
+        return;
+      }
+    }
 
     state.board = createEmptyBoard(state.size);
     state.moves = [];
-    state.turn = 1;
+    state.turn = opts.firstTurn || 1;
     state.winner = 0;
     state.winLine = [];
-    state.resignedBy = 0;
     state.peekActive = false;
     state.peeksUsed = 0;
     state.aiThinking = false;
@@ -514,14 +945,20 @@
     startTurnTimer();
   }
 
-  function placeStone(r, c) {
-    if (state.winner !== 0 || state.aiThinking) return;
+  function applyMove(r, c, opts = {}) {
+    if (state.winner !== 0) return;
     if (state.board[r][c] !== 0) return;
 
     const player = state.turn;
+    const moveNum = state.moves.length + 1;
     state.board[r][c] = player;
-    state.moves.push({ r, c, player, moveNum: state.moves.length + 1 });
-    playStoneSound(state.mode === "ai" && player === 2);
+    state.moves.push({ r, c, player, moveNum });
+    playStoneSound(player === 2);
+
+    // Send move to remote peer if online & local move
+    if (state.mode === "online" && !opts.fromRemote && state.onlineConnected) {
+      sendPeer({ type: "MOVE", r, c, player, moveNum });
+    }
 
     const winLine = findWinningLine(state.board, state.size, r, c, player);
     if (winLine) {
@@ -534,6 +971,9 @@
       return;
     }
 
+    // Briefly flash black/white for the newly placed stone before fading to blind white
+    triggerStoneFlash(moveNum);
+
     state.turn = player === 1 ? 2 : 1;
     renderAll();
     startTurnTimer();
@@ -543,11 +983,16 @@
     }
   }
 
+  function handleCellClick(r, c) {
+    if (!canLocalUserClickBoard()) return;
+    applyMove(r, c, { fromRemote: false });
+  }
+
   function triggerAITurn() {
     state.aiThinking = true;
     renderStatus();
 
-    const delay = state.difficulty === "hard" ? 420 : 320;
+    const delay = state.difficulty === "hard" ? 450 : 360;
     state.aiTimeoutId = setTimeout(() => {
       state.aiTimeoutId = null;
       if (state.winner !== 0) {
@@ -561,12 +1006,13 @@
         finishGame(-1, [], "No valid moves remaining.");
         return;
       }
-      placeStone(move[0], move[1]);
+      applyMove(move[0], move[1], { fromRemote: false });
     }, delay);
   }
 
   function finishGame(winner, winLine, customReason) {
     clearTurnTimer();
+    clearFlashTimer();
     if (state.aiTimeoutId) {
       clearTimeout(state.aiTimeoutId);
       state.aiTimeoutId = null;
@@ -578,40 +1024,46 @@
     state.replayIndex = state.moves.length;
     state.replayReveal = true;
 
-    // Update persistent stats
+    const didLocalWin =
+      state.mode === "online"
+        ? winner === state.myOnlinePlayer
+        : winner === 1;
+
     if (winner === 1) {
       stats.p1Wins++;
       if (state.mode === "ai") {
         stats.streak++;
         stats.pieces += state.protocol === "strict" ? 10 : 5;
       }
-      playWinSound(true);
+      playWinSound(didLocalWin);
     } else if (winner === 2) {
       stats.p2Wins++;
       if (state.mode === "ai") {
         stats.streak = 0;
         stats.pieces = Math.max(0, stats.pieces - 1);
       }
-      playWinSound(false);
+      playWinSound(didLocalWin);
     }
     saveStats();
 
-    // Configure Winner Banner
     if (winner === -1) {
       dom.winnerEyebrow.textContent = "MATCH CONCLUDED";
       dom.winnerTitle.textContent = "Draw Game";
-      dom.winnerSub.textContent = customReason || "All intersections filled. True stone colors are now revealed.";
+      dom.winnerSub.textContent = customReason || "All intersections filled. True Red & Blue colors are now revealed.";
     } else {
       const winnerName = getPlayerName(winner);
       if (state.mode === "ai") {
         if (winner === 1) {
           const bonus = state.protocol === "strict" ? "+10 Pieces" : "+5 Pieces";
           dom.winnerEyebrow.textContent = `HIDDEN STAGE CLEARED · ${bonus}`;
-          dom.winnerTitle.textContent = "Victory!";
+          dom.winnerTitle.textContent = "Red Victory!";
         } else {
           dom.winnerEyebrow.textContent = "ELIMINATED · -1 PIECE";
           dom.winnerTitle.textContent = `${winnerName} Wins`;
         }
+      } else if (state.mode === "online") {
+        dom.winnerEyebrow.textContent = didLocalWin ? "ONLINE P2P VICTORY" : "ONLINE P2P DEFEAT";
+        dom.winnerTitle.textContent = `${winnerName} Wins!`;
       } else {
         dom.winnerEyebrow.textContent = "FINALE TIEBREAKER DECIDED";
         dom.winnerTitle.textContent = `${winnerName} Wins!`;
@@ -619,10 +1071,9 @@
 
       dom.winnerSub.textContent =
         customReason ||
-        `${winnerName} connected 5 in a row on Move ${state.moves.length}. All stone identities have been revealed.`;
+        `${winnerName} connected 5 in a row on Move ${state.moves.length}. All Red & Blue stones are now revealed.`;
     }
 
-    // Setup Replay Bar
     dom.replaySlider.max = String(state.moves.length);
     dom.replaySlider.value = String(state.moves.length);
     dom.replayBar.classList.remove("hidden");
@@ -632,9 +1083,10 @@
   }
 
   function undoMove() {
-    if (state.protocol !== "practice" || state.winner !== 0 || state.aiThinking) return;
+    if (state.mode === "online" || state.protocol !== "practice" || state.winner !== 0 || state.aiThinking) return;
     if (state.moves.length === 0) return;
 
+    clearFlashTimer();
     const steps = state.mode === "ai" && state.moves.length >= 2 ? 2 : 1;
     for (let i = 0; i < steps; i++) {
       const last = state.moves.pop();
@@ -654,7 +1106,6 @@
     const n = state.size;
     const step = 100 / (n - 1);
 
-    // SVG Grid + Star Points + Winning Line Layer
     let linesSvg = "";
     for (let i = 0; i < n; i++) {
       const pos = (i * step).toFixed(4);
@@ -670,7 +1121,6 @@
       starsSvg += `<circle cx="${cx}%" cy="${cy}%" r="3.2" fill="rgba(212,175,55,0.65)" />`;
     }
 
-    // Coordinate labels
     let coordsHtml = "";
     for (let i = 0; i < n; i++) {
       const pos = (i * step).toFixed(4);
@@ -678,7 +1128,6 @@
       coordsHtml += `<span class="coord-row" style="top:${pos}%">${n - i}</span>`;
     }
 
-    // Intersection buttons
     const cellPct = Math.min(step * 0.94, 12.5).toFixed(3);
     let cellsHtml = "";
     for (let r = 0; r < n; r++) {
@@ -711,7 +1160,7 @@
       if (!btn || btn.disabled) return;
       const r = Number(btn.dataset.r);
       const c = Number(btn.dataset.c);
-      placeStone(r, c);
+      handleCellClick(r, c);
     });
   }
 
@@ -723,9 +1172,8 @@
   }
 
   function isRevealActive() {
-    if (state.winner !== 0) {
-      return state.replayReveal;
-    }
+    if (state.winner !== 0) return state.replayReveal;
+    if (state.mode === "online") return false;
     return state.peekActive;
   }
 
@@ -734,14 +1182,13 @@
     const displayed = getDisplayedMoves();
     const reveal = isRevealActive();
     const lastMove = displayed.length ? displayed[displayed.length - 1] : null;
+    const clickable = canLocalUserClickBoard();
 
-    // Build lookup map
     const map = new Map();
     for (const m of displayed) {
       map.set(m.r * n + m.c, m);
     }
 
-    // Winning set (only show when at final state)
     const winSet = new Set();
     const showWin =
       state.winLine.length >= 5 &&
@@ -760,16 +1207,20 @@
       const move = map.get(key);
 
       if (!move) {
-        btn.innerHTML = "";
-        btn.disabled = state.winner !== 0 || state.aiThinking;
+        if (btn.firstChild) btn.innerHTML = "";
+        btn.disabled = !clickable;
       } else {
         btn.disabled = true;
         const classes = ["stone"];
         if (reveal) {
           classes.push(move.player === 1 ? "revealed-p1" : "revealed-p2");
+        } else if (state.flashMoveNum === move.moveNum) {
+          // Briefly show Black (P1) / White (P2) with player accent before fading to Blind White
+          classes.push(move.player === 1 ? "flash-p1" : "flash-p2");
         } else {
           classes.push("blind");
         }
+
         if (lastMove && lastMove.r === r && lastMove.c === c) {
           classes.push("last-move");
         }
@@ -777,12 +1228,28 @@
           classes.push("winning");
         }
 
-        const orderTag = reveal ? `<span class="stone-order">${move.moveNum}</span>` : "";
-        btn.innerHTML = `<span class="${classes.join(" ")}">${orderTag}</span>`;
+        // Update stone element in place so CSS transitions smoothly from flash -> blind white
+        let stoneEl = btn.querySelector(".stone");
+        if (!stoneEl) {
+          stoneEl = document.createElement("span");
+          btn.appendChild(stoneEl);
+        }
+        stoneEl.className = classes.join(" ");
+
+        let orderEl = stoneEl.querySelector(".stone-order");
+        if (reveal) {
+          if (!orderEl) {
+            orderEl = document.createElement("span");
+            orderEl.className = "stone-order";
+            stoneEl.appendChild(orderEl);
+          }
+          orderEl.textContent = String(move.moveNum);
+        } else if (orderEl) {
+          orderEl.remove();
+        }
       }
     });
 
-    // Draw glowing golden SVG line across winning 5-in-a-row
     const winLayer = document.getElementById("win-line-layer");
     if (winLayer) {
       if (showWin) {
@@ -813,15 +1280,23 @@
     dom.btnSound.textContent = stats.soundOn ? "🔊 Sound" : "🔇 Muted";
 
     const reveal = isRevealActive();
-    dom.blindBadge.textContent = reveal ? "👁 Reality Revealed" : "👁 Blind Active";
+    dom.blindBadge.textContent = reveal ? "👁 Red / Blue Revealed" : "⚪ Blind White";
     dom.blindBadge.classList.toggle("revealed", reveal);
 
-    dom.turnDot.classList.remove("p2", "won");
+    dom.turnDot.classList.remove("p1", "p2", "won");
+
+    if (state.mode === "online" && !state.onlineConnected) {
+      dom.turnDot.classList.add("p1");
+      dom.statusText.textContent = state.peerServer
+        ? "Waiting for opponent to join your P2P room…"
+        : "Create or join a Puter.js Peer room to play online";
+      return;
+    }
 
     if (state.winner !== 0) {
       dom.turnDot.classList.add("won");
       if (state.winner === -1) {
-        dom.statusText.textContent = "Draw — All stones revealed";
+        dom.statusText.textContent = "Draw — All Red & Blue stones revealed";
       } else {
         dom.statusText.textContent = `${getPlayerName(state.winner)} wins!`;
       }
@@ -829,20 +1304,30 @@
       dom.turnDot.classList.add("p2");
       dom.statusText.textContent = `${getPlayerName(2)} is contemplating…`;
     } else {
-      if (state.turn === 2) dom.turnDot.classList.add("p2");
-      dom.statusText.textContent = `${getPlayerName(state.turn)}'s Turn — Place a stone`;
+      dom.turnDot.classList.add(state.turn === 1 ? "p1" : "p2");
+      if (state.mode === "online") {
+        dom.statusText.textContent =
+          state.turn === state.myOnlinePlayer
+            ? `Your Turn (${state.turn === 1 ? "Red" : "Blue"}) — Place a stone`
+            : `Waiting for ${getPlayerName(state.turn)}…`;
+      } else {
+        dom.statusText.textContent = `${getPlayerName(state.turn)}'s Turn — Place a stone`;
+      }
     }
   }
 
   function renderSidebar() {
     const isAI = state.mode === "ai";
-    dom.modePill.textContent = isAI ? "1P vs AI" : "2P Local";
-    dom.aiDiffGroup.classList.toggle("hidden", !isAI);
+    const isOnline = state.mode === "online";
 
-    dom.p1Label.textContent = isAI ? "You (P1)" : "Player 1";
-    dom.p2Label.textContent = isAI ? getPlayerName(2) : "Player 2";
-    dom.legendP1.textContent = isAI ? "Your Stones (Revealed)" : "Player 1 (Revealed)";
-    dom.legendP2.textContent = isAI ? "AI Stones (Revealed)" : "Player 2 (Revealed)";
+    dom.modePill.textContent = isOnline ? "Online P2P" : isAI ? "1P vs AI" : "2P Local";
+    dom.aiDiffGroup.classList.toggle("hidden", !isAI);
+    dom.protocolGroup.classList.toggle("hidden", isOnline);
+
+    dom.p1Label.textContent = getPlayerName(1);
+    dom.p2Label.textContent = getPlayerName(2);
+    dom.legendP1.textContent = isOnline ? "Host / P1 (Red)" : isAI ? "Your Stones (Red)" : "Player 1 (Red)";
+    dom.legendP2.textContent = isOnline ? "Guest / P2 (Blue)" : isAI ? "AI Stones (Blue)" : "Player 2 (Blue)";
 
     dom.p1Wins.textContent = String(stats.p1Wins);
     dom.p2Wins.textContent = String(stats.p2Wins);
@@ -854,11 +1339,10 @@
     dom.p1Stones.textContent = `${p1Count} stone${p1Count === 1 ? "" : "s"}`;
     dom.p2Stones.textContent = `${p2Count} stone${p2Count === 1 ? "" : "s"}`;
 
-    dom.scoreBox1.classList.toggle("active", state.winner === 0 && state.turn === 1);
+    dom.scoreBox1.classList.toggle("active-p1", state.winner === 0 && state.turn === 1);
     dom.scoreBox2.classList.toggle("active-p2", state.winner === 0 && state.turn === 2);
 
-    // Practice-only buttons
-    const isPractice = state.protocol === "practice";
+    const isPractice = !isOnline && state.protocol === "practice";
     dom.btnPeek.classList.toggle("hidden", !isPractice);
     dom.btnUndo.classList.toggle("hidden", !isPractice);
 
@@ -867,11 +1351,17 @@
     dom.btnPeek.classList.toggle("btn-peek-active", state.peekActive && state.winner === 0);
 
     dom.btnUndo.disabled = state.winner !== 0 || state.moves.length === 0 || state.aiThinking;
-    dom.btnResign.disabled = state.winner !== 0 || state.moves.length === 0;
+    dom.btnResign.disabled =
+      state.winner !== 0 ||
+      state.moves.length === 0 ||
+      (isOnline && !state.onlineConnected);
+    dom.btnNewGame.disabled = isOnline && !state.onlineConnected;
+    dom.btnNewGame.textContent = isOnline ? "Rematch" : "New Match";
   }
 
   function renderMoveLog() {
-    const showDetails = state.winner !== 0 || state.protocol === "practice";
+    const showDetails =
+      state.winner !== 0 || (state.mode !== "online" && state.protocol === "practice");
     dom.logNote.textContent = showDetails
       ? `${state.moves.length} move${state.moves.length === 1 ? "" : "s"}`
       : "Sealed until reveal";
@@ -925,6 +1415,12 @@
   // =========================================================================
   // UI Event Wiring
   // =========================================================================
+  function syncSegmentedUI(container, value) {
+    container.querySelectorAll(".seg-btn").forEach((b) => {
+      b.classList.toggle("active", b.dataset.value === value);
+    });
+  }
+
   function bindSegmented(container, onSelect) {
     container.addEventListener("click", (e) => {
       const btn = e.target.closest(".seg-btn");
@@ -936,8 +1432,15 @@
   }
 
   bindSegmented(dom.segMode, (val) => {
+    if (state.mode === "online" && val !== "online") {
+      cleanupOnlineSession(true);
+    }
     state.mode = val;
-    resetGame();
+    renderP2PPanel();
+    if (val === "online") {
+      setConnBadge("", "P2P Idle");
+    }
+    resetGame({ skipRemoteSync: true });
   });
 
   bindSegmented(dom.segDiff, (val) => {
@@ -963,8 +1466,59 @@
     startTurnTimer();
   });
 
-  dom.btnNewGame.addEventListener("click", resetGame);
-  dom.btnPlayAgain.addEventListener("click", resetGame);
+  dom.btnAuth.addEventListener("click", async () => {
+    await ensurePuterSignedIn();
+  });
+
+  dom.btnP2pHost.addEventListener("click", startHostingRoom);
+  dom.btnP2pJoin.addEventListener("click", () => joinRoomByCode(dom.inputInviteCode.value));
+  dom.inputInviteCode.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") joinRoomByCode(dom.inputInviteCode.value);
+  });
+
+  dom.btnCopyCode.addEventListener("click", async () => {
+    if (!state.inviteCode) return;
+    try {
+      await navigator.clipboard.writeText(state.inviteCode);
+      toast("Invite code copied!", "success");
+    } catch {
+      toast("Select and copy the invite code manually.", "info");
+    }
+  });
+
+  dom.btnCopyLink.addEventListener("click", async () => {
+    if (!state.inviteCode) return;
+    const url = `${window.location.origin}${window.location.pathname}?join=${encodeURIComponent(state.inviteCode)}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      toast("Invite link copied!", "success");
+    } catch {
+      toast(url, "info");
+    }
+  });
+
+  dom.btnCancelHost.addEventListener("click", () => {
+    cleanupOnlineSession(false);
+    renderAll();
+  });
+
+  dom.btnP2pDisconnect.addEventListener("click", () => {
+    cleanupOnlineSession(false);
+    renderAll();
+  });
+
+  dom.chatForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const text = dom.chatInput.value.trim();
+    if (!text || !state.onlineConnected) return;
+    const sender = state.puterUser?.username ? `@${state.puterUser.username}` : "Me";
+    appendChatMessage("You", text, true);
+    sendPeer({ type: "CHAT", text, sender });
+    dom.chatInput.value = "";
+  });
+
+  dom.btnNewGame.addEventListener("click", () => resetGame());
+  dom.btnPlayAgain.addEventListener("click", () => resetGame());
 
   dom.btnInspectBoard.addEventListener("click", () => {
     dom.winnerBanner.classList.add("hidden");
@@ -972,12 +1526,20 @@
 
   dom.btnResign.addEventListener("click", () => {
     if (state.winner !== 0 || state.moves.length === 0) return;
+    if (state.mode === "online") {
+      if (!state.onlineConnected) return;
+      const loser = state.myOnlinePlayer;
+      const victor = loser === 1 ? 2 : 1;
+      sendPeer({ type: "RESIGN", player: loser });
+      finishGame(victor, [], `${getPlayerName(loser)} forfeited & revealed the board.`);
+      return;
+    }
     const victor = state.turn === 1 ? 2 : 1;
     finishGame(victor, [], `${getPlayerName(state.turn)} chose to reveal & forfeit.`);
   });
 
   dom.btnPeek.addEventListener("click", () => {
-    if (state.protocol !== "practice" || state.winner !== 0) return;
+    if (state.mode === "online" || state.protocol !== "practice" || state.winner !== 0) return;
     state.peekActive = !state.peekActive;
     if (state.peekActive) state.peeksUsed++;
     renderAll();
@@ -1034,6 +1596,17 @@
     if (e.key === "Escape") dom.rulesModal.classList.add("hidden");
   });
 
-  // Initialize
-  resetGame();
+  // Initialize & check ?join=INVITE_CODE
+  refreshPuterAuth();
+  const params = new URLSearchParams(window.location.search);
+  const joinCode = params.get("join");
+  if (joinCode) {
+    state.mode = "online";
+    syncSegmentedUI(dom.segMode, "online");
+    dom.inputInviteCode.value = joinCode;
+    renderP2PPanel();
+    setConnBadge("waiting", "Invite Ready");
+    toast("Invite code loaded! Click Join to connect via Puter.js Peer.", "info");
+  }
+  resetGame({ skipRemoteSync: true });
 })();
