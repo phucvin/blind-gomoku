@@ -524,23 +524,23 @@ body {
     inset 0 2px 4px rgba(219, 234, 254, 0.55);
 }
 
-/* Briefly flashing newly placed stone (Black / White distinction before fading to Blind White) */
+/* Briefly flashing newly placed stone (Red / Blue before fading to Blind White) */
 .stone.flash-p1 {
-  background: radial-gradient(circle at 32% 28%, #525763 0%, #1c1f26 52%, #07080a 100%);
-  border: 1.5px solid rgba(239, 68, 68, 0.85);
+  background: radial-gradient(circle at 32% 28%, #ff8590 0%, #ef4444 48%, #8f1422 100%);
+  border: 1.5px solid rgba(255, 138, 150, 0.95);
   box-shadow:
-    0 4px 14px rgba(0, 0, 0, 0.85),
-    0 0 14px rgba(239, 68, 68, 0.55),
-    inset 0 2px 4px rgba(255, 255, 255, 0.25);
+    0 4px 14px rgba(0, 0, 0, 0.75),
+    0 0 16px rgba(239, 68, 68, 0.65),
+    inset 0 2px 4px rgba(255, 210, 215, 0.55);
 }
 
 .stone.flash-p2 {
-  background: radial-gradient(circle at 32% 28%, #ffffff 0%, #e2e8f0 52%, #94a3b8 100%);
-  border: 1.5px solid rgba(59, 130, 246, 0.95);
+  background: radial-gradient(circle at 32% 28%, #93c5fd 0%, #3b82f6 48%, #163a8a 100%);
+  border: 1.5px solid rgba(147, 197, 253, 0.95);
   box-shadow:
     0 4px 14px rgba(0, 0, 0, 0.75),
-    0 0 14px rgba(59, 130, 246, 0.65),
-    inset 0 2px 5px rgba(255, 255, 255, 0.95);
+    0 0 16px rgba(59, 130, 246, 0.68),
+    inset 0 2px 4px rgba(219, 234, 254, 0.55);
 }
 
 /* Last Move Marker (neutral gold ring — does not reveal color) */

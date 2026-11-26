@@ -8,7 +8,7 @@ Five-in-a-row played blind — **Red** vs **Blue** players, where every stone tu
 
 - **Red vs Blue · Blind White Stones:**
   - Player 1 is **Red**, Player 2 / AI is **Blue**, and settled blind stones are identical **White**.
-  - Newly placed stones briefly flash **Black / White** (with a subtle Red/Blue ring) for ~1s before smoothly fading into identical blind White.
+  - Newly placed stones briefly flash **Red** (P1) or **Blue** (P2) for ~1s before smoothly fading into identical blind White.
 - **Online P2P Multiplayer (Puter.js Peer):**
   - Host a room via `puter.peer.serve()` and share an invite code or `?join=` link.
   - Join directly over WebRTC via `puter.peer.connect(inviteCode)` with zero backend server, synchronized board/timer settings, rematch support, and live peer chat.

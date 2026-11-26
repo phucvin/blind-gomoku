@@ -1,7 +1,7 @@
 /* ==========================================================================
    Blind Gomoku — Game Engine, Smart AI, Sound, Replay & Puter.js Peer Online
    Players: Red (P1) vs Blue (P2) | Blind Color: White
-   Recent Stone: Briefly flashes Black/White before transitioning to Blind White
+   Recent Stone: Briefly flashes Red/Blue before transitioning to Blind White
    ========================================================================== */
 
 (() => {
@@ -971,7 +971,7 @@
       return;
     }
 
-    // Briefly flash black/white for the newly placed stone before fading to blind white
+    // Briefly flash Red/Blue for the newly placed stone before fading to blind white
     triggerStoneFlash(moveNum);
 
     state.turn = player === 1 ? 2 : 1;
@@ -1215,7 +1215,7 @@
         if (reveal) {
           classes.push(move.player === 1 ? "revealed-p1" : "revealed-p2");
         } else if (state.flashMoveNum === move.moveNum) {
-          // Briefly show Black (P1) / White (P2) with player accent before fading to Blind White
+          // Briefly show Red (P1) / Blue (P2) before fading to Blind White
           classes.push(move.player === 1 ? "flash-p1" : "flash-p2");
         } else {
           classes.push("blind");
