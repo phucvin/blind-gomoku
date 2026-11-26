@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Blind Gomoku — The Devil's Plan</title>
+  <meta name="description" content="Five-in-a-row played blind — every stone looks identical once placed. Inspired by The Devil's Plan Season 1 Hidden Stage & Finale." />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-mark">DP</div>
+        <div>
+          <div class="brand-title">Blind Gomoku</div>
+          <div class="brand-sub">The Devil's Plan · Season 1 Hidden Stage &amp; Finale</div>
+        </div>
+      </div>
+      <div class="header-actions">
+        <div class="pieces-pill" id="pieces-pill" title="Devil's Plan Pieces (Win Hidden Stage: +10 Pieces)">
+          <span class="piece-icon">◆</span>
+          <span id="pieces-count">10</span>
+          <span class="piece-label">Pieces</span>
+        </div>
+        <button class="btn btn-ghost btn-sm" id="btn-sound" title="Toggle Sound Effects" aria-label="Toggle Sound">
+          🔊 Sound
+        </button>
+        <button class="btn btn-ghost btn-sm" id="btn-rules">
+          📜 Rules
+        </button>
+        <a class="btn btn-ghost btn-sm" href="https://devil-plan-games-01.puter.site/" target="_blank" rel="noopener">
+          ↗ Archive
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="game-layout">
+      <!-- Left / Center: Board Stage -->
+      <section class="board-stage">
+        <div class="status-bar" id="status-bar">
+          <div class="turn-indicator">
+            <span class="turn-dot" id="turn-dot"></span>
+            <span class="status-text" id="status-text">Your Turn — Place a stone</span>
+          </div>
+          <div class="status-meta">
+            <span class="meta-badge" id="move-counter">Move 0</span>
+            <span class="meta-badge timer-badge hidden" id="timer-badge">00:30</span>
+            <span class="meta-badge blind-badge" id="blind-badge">👁 Blind Active</span>
+          </div>
+        </div>
+
+        <div class="board-frame" id="board-frame">
+          <div class="board-wrapper" id="board-wrapper">
+            <!-- Dynamically rendered Gomoku board -->
+          </div>
+          <div class="board-overlay hidden" id="winner-banner">
+            <div class="winner-card">
+              <div class="winner-eyebrow" id="winner-eyebrow">HIDDEN STAGE CLEARED</div>
+              <h2 class="winner-title" id="winner-title">Player 1 Wins!</h2>
+              <p class="winner-sub" id="winner-sub">Connected 5 in a row. All stone identities have been revealed.</p>
+              <div class="winner-actions">
+                <button class="btn btn-primary" id="btn-play-again">Play Again</button>
+                <button class="btn btn-secondary" id="btn-inspect-board">Inspect Board &amp; Replay</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Post-game Replay Bar -->
+        <div class="replay-bar hidden" id="replay-bar">
+          <div class="replay-header">
+            <span class="replay-title">Post-Game Reality Replay</span>
+            <label class="toggle-inline">
+              <input type="checkbox" id="replay-reveal-toggle" checked />
+              <span>Show True Colors</span>
+            </label>
+          </div>
+          <div class="replay-controls">
+            <button class="btn btn-ghost btn-sm" id="replay-start" title="First Move">⏮</button>
+            <button class="btn btn-ghost btn-sm" id="replay-prev" title="Previous Move">◀</button>
+            <input type="range" id="replay-slider" min="0" max="0" value="0" />
+            <button class="btn btn-ghost btn-sm" id="replay-next" title="Next Move">▶</button>
+            <button class="btn btn-ghost btn-sm" id="replay-end" title="Final Board">⏭</button>
+            <span class="replay-step-label" id="replay-step-label">0 / 0</span>
+          </div>
+        </div>
+
+        <div class="legend-strip">
+          <div class="legend-item">
+            <span class="stone-swatch swatch-blind"></span>
+            <span>Blind Stone (All Identical)</span>
+          </div>
+          <div class="legend-item">
+            <span class="stone-swatch swatch-p1"></span>
+            <span id="legend-p1">Player 1 (Revealed)</span>
+          </div>
+          <div class="legend-item">
+            <span class="stone-swatch swatch-p2"></span>
+            <span id="legend-p2">AI / Player 2 (Revealed)</span>
+          </div>
+          <div class="legend-item">
+            <span class="last-move-swatch"></span>
+            <span>Last Placed</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Sidebar: Controls & Telemetry -->
+      <aside class="sidebar">
+        <!-- Scoreboard -->
+        <div class="card">
+          <div class="card-header">
+            <h3>Match Scoreboard</h3>
+            <span class="pill-tag" id="mode-pill">1P vs AI</span>
+          </div>
+          <div class="score-grid">
+            <div class="score-box active" id="score-box-1">
+              <div class="score-name" id="p1-label">You (P1)</div>
+              <div class="score-val" id="p1-wins">0</div>
+              <div class="score-stones" id="p1-stones">0 stones</div>
+            </div>
+            <div class="score-vs">VS</div>
+            <div class="score-box" id="score-box-2">
+              <div class="score-name" id="p2-label">The Devil (AI)</div>
+              <div class="score-val" id="p2-wins">0</div>
+              <div class="score-stones" id="p2-stones">0 stones</div>
+            </div>
+          </div>
+          <div class="streak-row">
+            <span>Win Streak: <strong id="win-streak">0</strong></span>
+            <span>Peeks Used: <strong id="peeks-used">0</strong></span>
+          </div>
+        </div>
+
+        <!-- Match Settings -->
+        <div class="card">
+          <div class="card-header">
+            <h3>Match Configuration</h3>
+          </div>
+
+          <div class="control-group">
+            <label class="control-label">Game Mode</label>
+            <div class="segmented" id="seg-mode">
+              <button class="seg-btn active" data-value="ai">1P vs AI</button>
+              <button class="seg-btn" data-value="local">2P Local</button>
+            </div>
+          </div>
+
+          <div class="control-group" id="ai-diff-group">
+            <label class="control-label">AI Difficulty</label>
+            <div class="segmented" id="seg-diff">
+              <button class="seg-btn" data-value="easy">Challenger</button>
+              <button class="seg-btn active" data-value="medium">Strategist</button>
+              <button class="seg-btn" data-value="hard">The Devil</button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <label class="control-label">Board Grid</label>
+            <div class="segmented" id="seg-size">
+              <button class="seg-btn active" data-value="9">9×9</button>
+              <button class="seg-btn" data-value="11">11×11</button>
+              <button class="seg-btn" data-value="15">15×15</button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <label class="control-label">Blind Protocol</label>
+            <div class="segmented" id="seg-protocol">
+              <button class="seg-btn active" data-value="strict" title="No peeks, move log hidden until game ends">Strict Blind</button>
+              <button class="seg-btn" data-value="practice" title="Allows Peek Reality, Undo, and live Move Log">Practice</button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <label class="control-label">Turn Timer</label>
+            <div class="segmented" id="seg-timer">
+              <button class="seg-btn active" data-value="0">Off</button>
+              <button class="seg-btn" data-value="30">30s</button>
+              <button class="seg-btn" data-value="60">60s</button>
+            </div>
+          </div>
+
+          <div class="action-grid">
+            <button class="btn btn-primary" id="btn-new-game">New Match</button>
+            <button class="btn btn-secondary" id="btn-resign">Reveal &amp; End</button>
+            <button class="btn btn-ghost hidden" id="btn-peek">👁 Peek Reality</button>
+            <button class="btn btn-ghost hidden" id="btn-undo">↩ Undo Move</button>
+          </div>
+        </div>
+
+        <!-- Move Log -->
+        <div class="card log-card">
+          <div class="card-header">
+            <h3>Move Record</h3>
+            <span class="muted-note" id="log-note">Sealed until reveal</span>
+          </div>
+          <div class="move-log" id="move-log">
+            <div class="log-empty">No stones placed yet.</div>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    Blind Gomoku · Inspired by <strong>The Devil's Plan</strong> (Season 1 Hidden Stage &amp; Finale) · Zero-dependency static web app hosted on Puter.
+  </footer>
+
+  <!-- Rules Modal -->
+  <div class="modal-backdrop hidden" id="rules-modal" role="dialog" aria-modal="true" aria-labelledby="rules-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="rules-modal-title">Blind Gomoku — Official Rules</h2>
+        <button class="btn btn-ghost btn-sm" id="btn-close-rules" aria-label="Close">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-lead">
+          The iconic Season 1 Prison Hidden Stage (unlocked by solving the <em>"NEXT YEAR / 2024"</em> cube clue) and Grand Finale tiebreaker. Every stone looks identical once placed, demanding total spatial memory.
+        </p>
+
+        <h4>Setup</h4>
+        <ul>
+          <li>A standard Gomoku grid: <strong>9×9</strong> (Hidden Stage), <strong>11×11</strong>, or <strong>15×15</strong> (Finale).</li>
+          <li>All placed stones appear identical from above; true ownership is tracked secretly.</li>
+        </ul>
+
+        <h4>Rules</h4>
+        <ul>
+          <li>Players alternate placing one stone on any empty intersection.</li>
+          <li>Immediately upon placement, the stone blends in identically with all other stones on the board. A neutral ring marks only the most recent placement.</li>
+          <li>The first player to connect an unbroken line of <strong>5 of their own stones</strong> (horizontal, vertical, or diagonal) wins immediately.</li>
+          <li><strong>Beware:</strong> Misremembering whose stones are whose can accidentally let your opponent complete a 5-in-a-row — or waste your turn extending their line!</li>
+        </ul>
+
+        <h4>Stakes &amp; Strategy</h4>
+        <ul>
+          <li><strong>Hidden Stage Stakes:</strong> Win in 1P mode to earn <strong>+10 Pieces</strong>. Losing costs 1 Piece (or resets your streak).</li>
+          <li><strong>Strategy Tip:</strong> Cluster your stones in distinct geometric shapes or mental quadrants so you can track ownership without losing count.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
