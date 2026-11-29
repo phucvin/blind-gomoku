@@ -1596,6 +1596,34 @@
     if (e.key === "Escape") dom.rulesModal.classList.add("hidden");
   });
 
+  // Auto-hide sticky header when scrolling down to maximize board space on mobile
+  const siteHeader = document.querySelector(".site-header");
+  if (siteHeader) {
+    let lastScrollY = window.scrollY;
+    let ticking = false;
+    window.addEventListener(
+      "scroll",
+      () => {
+        if (ticking) return;
+        ticking = true;
+        window.requestAnimationFrame(() => {
+          const currentY = window.scrollY;
+          const delta = currentY - lastScrollY;
+          if (currentY <= 16) {
+            siteHeader.classList.remove("header-hidden");
+          } else if (delta > 6 && currentY > 32) {
+            siteHeader.classList.add("header-hidden");
+          } else if (delta < -6) {
+            siteHeader.classList.remove("header-hidden");
+          }
+          lastScrollY = currentY;
+          ticking = false;
+        });
+      },
+      { passive: true }
+    );
+  }
+
   // Initialize & check ?join=INVITE_CODE
   refreshPuterAuth();
   const params = new URLSearchParams(window.location.search);
